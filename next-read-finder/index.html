@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next Read Finder</title>
+<meta name="description" content="Find five books that match how scary, romantic and sweary you want them. Filter by reader age, genre, favorite authors and content to avoid.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Next Read Finder">
+<meta property="og:description" content="Five book picks tuned to scariness, romance, language, age group, genre and content you want to avoid.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://grepds.com/next-read-finder/">
+<meta property="og:url" content="https://grepds.com/next-read-finder/">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gloock&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one left-aligned reading column; the form is a catalog slip, results are catalog cards with a genre-colored spine. */
+:root {
+  --paper:#eef0f5; --card:#ffffff; --ink:#141a2b; --muted:#566079; --rule:#cbd2e0;
+  --accent:#2a3fd1; --accent-ink:#ffffff; --warn:#b4232a; --warn-bg:#fbe9ea;
+  --display:"Gloock", Georgia, "Times New Roman", serif;
+  --body:"Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:#0d1120; --card:#161c30; --ink:#e7eaf5; --muted:#9aa4c2; --rule:#2a3350;
+    --accent:#8da0ff; --accent-ink:#0d1120; --warn:#ff8a8f; --warn-bg:#3a1c22;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper:#0d1120; --card:#161c30; --ink:#e7eaf5; --muted:#9aa4c2; --rule:#2a3350;
+  --accent:#8da0ff; --accent-ink:#0d1120; --warn:#ff8a8f; --warn-bg:#3a1c22;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 400 1rem/1.5 var(--body); }
+.wrap { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; display: flex; flex-direction: column; gap: 28px; }
+.eyebrow { font-size: .78rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+h1 { font: 400 clamp(2.3rem, 7vw, 3.9rem)/1.02 var(--display); margin: 0 0 10px; text-wrap: balance; letter-spacing: -.01em; }
+.site-bar { max-width: 760px; margin: 0 auto; padding: 22px 16px 0; }
+.wordmark { font: 600 .95rem var(--body); letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
+.wordmark:hover { color: var(--accent); }
+.ask { font: 400 clamp(1.25rem, 3.4vw, 1.8rem)/1.2 var(--display); margin: 0 0 14px; color: var(--ink); }
+.lede { margin: 0; color: var(--muted); max-width: 52ch; }
+
+.slip { background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 22px 20px; display: flex; flex-direction: column; gap: 24px; }
+.slip h2 { font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 10px; color: var(--muted); }
+.dials { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.dial { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dial label.name { font-weight: 700; }
+.dial .hint { font-size: .8rem; color: var(--muted); margin: 0; }
+.readout { font-family: var(--display); font-size: 1.15rem; min-height: 1.6em; }
+.dial input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
+.ticks { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); padding: 0 6px; font-variant-numeric: tabular-nums; }
+.any { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); }
+.any input { accent-color: var(--accent); }
+.dial input[type=range]:disabled { opacity: .35; }
+
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { border: 1px solid var(--rule); border-radius: 999px; padding: 7px 16px; cursor: pointer; font-weight: 600; font-size: .92rem; }
+.seg input:checked + label { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.seg input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: 500 .88rem var(--body); color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chips.avoid .chip[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: var(--paper); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.sub { font-size: .82rem; color: var(--muted); margin: -4px 0 10px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.btn { font: 700 1rem var(--body); border-radius: 6px; padding: 12px 22px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--rule); font-weight: 600; }
+.btn:hover { filter: brightness(1.08); }
+
+#results { display: flex; flex-direction: column; gap: 16px; }
+.results-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: baseline; }
+.results-head h2 { font: 400 1.7rem/1.1 var(--display); margin: 0; }
+.results-head p { margin: 0; font-size: .85rem; color: var(--muted); }
+.card { display: grid; grid-template-columns: 8px 1fr; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.spine { background: hsl(var(--h) 58% 50%); }
+.card-body { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card-top { display: flex; gap: 14px; align-items: baseline; }
+.rank { font: 400 2rem/1 var(--display); color: var(--muted); min-width: 1.4ch; font-variant-numeric: tabular-nums; }
+.card h3 { font: 400 1.4rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+.by { margin: 2px 0 0; color: var(--muted); font-size: .92rem; }
+.genres { display: flex; flex-wrap: wrap; gap: 6px; }
+.genres span { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 2px 7px; }
+.premise { margin: 0; }
+.series { margin: 4px 0 0; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.series.is-series { color: var(--accent); }
+.fit { margin: 0; font-size: .93rem; }
+.fit b { font-weight: 700; }
+.why { margin: 0; padding: 10px 12px; background: var(--paper); border-left: 3px solid var(--accent); border-radius: 0 4px 4px 0; font-size: .93rem; }
+.why b { display: block; font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.meters { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.meter { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
+.pips { display: inline-flex; gap: 3px; }
+.pip { width: 14px; height: 7px; border-radius: 2px; background: var(--rule); }
+.pip.on { background: var(--accent); }
+.notes { font-size: .84rem; color: var(--muted); margin: 0; }
+.notes strong { color: var(--ink); font-weight: 600; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .86rem; margin: 0; }
+.links a { color: var(--accent); font-weight: 600; }
+.empty { background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 6px; padding: 16px; margin: 0; }
+.foot { font-size: .82rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+.foot p { margin: 0; max-width: 68ch; }
+[hidden] { display: none !important; }
+.author-add { display: flex; gap: 8px; max-width: 520px; margin-bottom: 10px; }
+.field { flex: 1; min-width: 0; font: 400 1rem var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; }
+.field::placeholder { color: var(--muted); }
+.author-add .btn { padding: 10px 18px; }
+#authorOpts { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+#authorChips:empty { display: none; }
+@media (max-width: 600px) { .dials { grid-template-columns: 1fr; } .wrap { padding-top: 28px; } }
+@media (prefers-reduced-motion: no-preference) { .card { animation: rise .35s ease both; } @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } } }
+</style>
+</head>
+<body>
+<div class="site-bar"><a class="wordmark" href="/">grepds</a></div>
+<main class="wrap">
+  <header>
+    <p class="eyebrow" id="eyebrow">Reader's advisory</p>
+    <h1>Next Read Finder</h1>
+    <p class="ask">What should you read next?</p>
+    <p class="lede">Set how scary, how romantic, and how salty you want it. Name what to keep out. Get five books that fit. Series appear as their first book only, so you start in the right place.</p>
+  </header>
+
+  <form class="slip" id="slip" autocomplete="off">
+    <div class="dials">
+      <div class="dial">
+        <label class="name" for="sc">Scariness</label>
+        <p class="hint">How scary you want it</p>
+        <div class="readout" id="scOut" aria-live="polite"></div>
+        <input type="range" id="sc" min="0" max="5" step="1" value="2">
+        <div class="ticks" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+        <label class="any" for="scAny"><input type="checkbox" id="scAny"> Any level</label>
+      </div>
+      <div class="dial">
+        <label class="name" for="ro">Romance</label>
+        <p class="hint">How much of the story it takes up</p>
+        <div class="readout" id="roOut" aria-live="polite"></div>
+        <input type="range" id="ro" min="0" max="5" step="1" value="1">
+        <div class="ticks" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+        <label class="any" for="roAny"><input type="checkbox" id="roAny"> Any amount</label>
+      </div>
+      <div class="dial">
+        <label class="name" for="la">Language</label>
+        <p class="hint">Strongest swearing you'll accept</p>
+        <div class="readout" id="laOut" aria-live="polite"></div>
+        <input type="range" id="la" min="0" max="5" step="1" value="2">
+        <div class="ticks" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+        <label class="any" for="laAny"><input type="checkbox" id="laAny"> No limit</label>
+      </div>
+    </div>
+
+    <fieldset style="border:0;padding:0;margin:0;min-width:0">
+      <legend style="padding:0"><h2>Reader</h2></legend>
+      <div class="seg">
+        <input type="radio" name="age" id="ageKid" value="kid"><label for="ageKid">Kids 8–12</label>
+        <input type="radio" name="age" id="ageTeen" value="teen"><label for="ageTeen">Teens 13–17</label>
+        <input type="radio" name="age" id="ageAdult" value="adult" checked><label for="ageAdult">Adults</label>
+      </div>
+    </fieldset>
+
+    <div>
+      <h2>Genre</h2>
+      <p class="sub">Pick any. Leave blank for everything.</p>
+      <div class="chips" id="genreChips"></div>
+    </div>
+
+    <div>
+      <h2>Content to avoid</h2>
+      <p class="sub">Any book tagged with a selected topic is removed.</p>
+      <div class="chips avoid" id="avoidChips"></div>
+    </div>
+
+    <div>
+      <h2>Authors</h2>
+      <p class="sub">Optional. Add authors you want to read. An author who isn't in the list still works for "books like theirs": Claude profiles their style.</p>
+      <div class="author-add">
+        <input type="text" class="field" id="authorIn" list="authorList" placeholder="Start typing an author" autocomplete="off" aria-label="Author name">
+        <button type="button" class="btn ghost" id="authorAdd">Add</button>
+      </div>
+      <datalist id="authorList"></datalist>
+      <div class="chips" id="authorChips"></div>
+      <div id="authorOpts" hidden>
+        <div class="seg">
+          <input type="radio" name="amode" id="amLike" value="like" checked><label for="amLike">Books like theirs</label>
+          <input type="radio" name="amode" id="amOnly" value="only"><label for="amOnly">Only these authors</label>
+        </div>
+        <label class="any" for="skipOwn" id="skipOwnWrap"><input type="checkbox" id="skipOwn"> Leave out their own books</label>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn" id="go">Find 5 books</button>
+      <button type="button" class="btn ghost" id="reset">Reset</button>
+    </div>
+  </form>
+
+  <section id="results" aria-live="polite" aria-label="Recommendations"></section>
+
+  <footer class="foot">
+    <p>Scariness, romance, language and content notes are estimates tagged by Claude, not publisher ratings. Check StoryGraph's content warnings before handing a book to a child.</p>
+    <p>Review links open each title's search page on Goodreads, StoryGraph and Hardcover. Goodreads closed its API to new developers in 2020, so live ratings can't be pulled into this page.</p>
+  </footer>
+</main>
+
+<script>
+/*LOGIC*/
+// Series name for each book that is the FIRST of a series. Books not listed here are standalone.
+const SERIES = {
+"The Hobbit":"Middle-earth","Percy Jackson: The Lightning Thief":"Percy Jackson and the Olympians","Harry Potter and the Sorcerer's Stone":"Harry Potter","Wonder":"Wonder",
+"The Lion, the Witch and the Wardrobe":"The Chronicles of Narnia","A Wrinkle in Time":"Time Quintet","Holes":"Holes","Hatchet":"Brian's Saga","Howl's Moving Castle":"Howl's Moving Castle",
+"Anne of Green Gables":"Anne of Green Gables","The Giver":"The Giver Quartet","The Hunger Games":"The Hunger Games","Six of Crows":"Six of Crows","Divergent":"Divergent","Cinder":"The Lunar Chronicles",
+"Ender's Game":"Ender's Game","Anna and the French Kiss":"Anna and the French Kiss","Mistborn: The Final Empire":"Mistborn","The Name of the Wind":"The Kingkiller Chronicle","Dune":"Dune",
+"The Girl with the Dragon Tattoo":"Millennium","The Shining":"The Shining","Outlander":"Outlander","Me Before You":"Me Before You","The Lies of Locke Lamora":"Gentleman Bastard","Annihilation":"Southern Reach",
+"Bird Box":"Bird Box","The Thursday Murder Club":"Thursday Murder Club","The Handmaid's Tale":"The Handmaid's Tale","The Hitchhiker's Guide to the Galaxy":"The Hitchhiker's Guide to the Galaxy",
+"Ready Player One":"Ready Player One","Charlie and the Chocolate Factory":"Charlie Bucket","Diary of a Wimpy Kid":"Diary of a Wimpy Kid","Tales of a Fourth Grade Nothing":"Fudge","Inkheart":"Inkheart",
+"Artemis Fowl":"Artemis Fowl","The Bad Beginning":"A Series of Unfortunate Events","Fablehaven":"Fablehaven","The One and Only Ivan":"The One and Only Ivan","Little Women":"March Family",
+"Alice's Adventures in Wonderland":"Alice","A Wizard of Earthsea":"Earthsea","Alanna: The First Adventure":"Song of the Lioness","Winnie-the-Pooh":"Winnie-the-Pooh",
+"Island of the Blue Dolphins":"Island of the Blue Dolphins","Wings of Fire: The Dragonet Prophecy":"Wings of Fire","Warriors: Into the Wild":"Warriors","The Wild Robot":"The Wild Robot",
+"Out of My Mind":"Out of My Mind","The Wee Free Men":"Discworld (Tiffany Aching)","The Lost Hero":"The Heroes of Olympus","The Red Pyramid":"The Kane Chronicles","Eragon":"The Inheritance Cycle",
+"The Golden Compass":"His Dark Materials","The Fellowship of the Ring":"The Lord of the Rings","Sabriel":"Old Kingdom","Shadow and Bone":"Shadow and Bone","City of Bones":"The Mortal Instruments",
+"An Ember in the Ashes":"An Ember in the Ashes","Red Queen":"Red Queen","Legend":"Legend","The Maze Runner":"The Maze Runner","Miss Peregrine's Home for Peculiar Children":"Miss Peregrine's Peculiar Children",
+"Scythe":"Arc of a Scythe","Guards! Guards!":"Discworld (City Watch)","Mort":"Discworld (Death)","Foundation":"Foundation","I, Robot":"Robot","Skyward":"Skyward","The Way of Kings":"The Stormlight Archive",
+"The Eye of the World":"The Wheel of Time","Assassin's Apprentice":"Farseer Trilogy","Throne of Glass":"Throne of Glass","The Cruel Prince":"The Folk of the Air","Daughter of Smoke & Bone":"Daughter of Smoke & Bone",
+"Twilight":"Twilight","Code Name Verity":"Code Name Verity","Oryx and Crake":"MaddAddam","Neuromancer":"Sprawl","Hyperion":"Hyperion Cantos","The Three-Body Problem":"Remembrance of Earth's Past",
+"The Fifth Season":"The Broken Earth","Parable of the Sower":"Earthseed","All Systems Red":"The Murderbot Diaries","A Psalm for the Wild-Built":"Monk & Robot","The Long Way to a Small, Angry Planet":"Wayfarers",
+"Ancillary Justice":"Imperial Radch","Old Man's War":"Old Man's War","Red Rising":"Red Rising Saga","The House in the Cerulean Sea":"Cerulean Chronicles","Legends & Lattes":"Legends & Lattes",
+"The Poppy War":"The Poppy War","The Magicians":"The Magicians","A Game of Thrones":"A Song of Ice and Fire","The Blade Itself":"The First Law","Fourth Wing":"The Empyrean",
+"A Court of Thorns and Roses":"A Court of Thorns and Roses","American Gods":"American Gods","The Big Sleep":"Philip Marlowe","Angels & Demons":"Robert Langdon","Jurassic Park":"Jurassic Park",
+"A Time to Kill":"Jake Brigance","Along Came a Spider":"Alex Cross","Killing Floor":"Jack Reacher","In the Woods":"Dublin Murder Squad","It Ends with Us":"It Ends with Us","Ninth House":"Alex Stern",
+"Interview with the Vampire":"The Vampire Chronicles","Bridget Jones's Diary":"Bridget Jones","The Rosie Project":"Don Tillman","The Notebook":"The Notebook","The Duke and I":"Bridgerton",
+"Crazy Rich Asians":"Crazy Rich Asians","Beloved":"Beloved Trilogy","Things Fall Apart":"African Trilogy","The Pillars of the Earth":"Kingsbridge","A Study in Scarlet":"Sherlock Holmes",
+"The Mysterious Affair at Styles":"Hercule Poirot","The Murder at the Vicarage":"Miss Marple","Red Dragon":"Hannibal Lecter","The Bourne Identity":"Jason Bourne","The Shadow of the Wind":"Cemetery of Forgotten Books",
+"The Princess Diaries":"The Princess Diaries","To All the Boys I've Loved Before":"To All the Boys I've Loved Before","The Selection":"The Selection","Illuminae":"The Illuminae Files","Gone":"Gone","Uglies":"Uglies",
+"Ranger's Apprentice: The Ruins of Gorlan":"Ranger's Apprentice","Redwall":"Redwall","Magic Tree House: Dinosaurs Before Dark":"Magic Tree House","Magnus Chase and the Sword of Summer":"Magnus Chase and the Gods of Asgard",
+"The Mysterious Benedict Society":"The Mysterious Benedict Society","Nevermoor: The Trials of Morrigan Crow":"Nevermoor","Amari and the Night Brothers":"Amari and the Night Brothers","The Last Wish":"The Witcher",
+"Gideon the Ninth":"The Locked Tomb","Children of Blood and Bone":"Legacy of Orïsha","A Darker Shade of Magic":"Shades of Magic","Mr. Mercedes":"Bill Hodges"
+};
+
+// One line on who tends to enjoy each book. Shown after "Good fit if you like".
+const FANS = {
+"The Hobbit":"quest stories with cozy beginnings and big stakes","Charlotte's Web":"gentle stories about friendship and loss","Percy Jackson: The Lightning Thief":"myth-meets-modern adventures with snarky narrators",
+"Harry Potter and the Sorcerer's Stone":"magic schools and found family","Wonder":"warm, honest stories about kindness","Bridge to Terabithia":"friendship stories that don't shy from grief",
+"A Wrinkle in Time":"big-idea science fantasy","The Lion, the Witch and the Wardrobe":"portal fantasies with clear good and evil","Coraline":"creepy-but-safe spooky tales","The Graveyard Book":"gothic fantasy with a gentle heart",
+"Holes":"clever mysteries with tangled timelines","Hatchet":"one-person-against-nature survival stories","The Westing Game":"puzzle mysteries with a big cast","Matilda":"smart kids outwitting awful grown-ups",
+"Howl's Moving Castle":"quirky fantasy with banter and a slow-burn romance","Ella Enchanted":"fairy-tale retellings with spunky heroines","Anne of Green Gables":"cozy, imaginative coming-of-age stories",
+"The Giver":"thoughtful dystopias that raise big questions","The Hunger Games":"fast, high-stakes survival dystopias","The Fault in Our Stars":"heartbreaking teen love stories","Six of Crows":"heists with a found-family crew",
+"The Book Thief":"lyrical, emotional historical fiction","Divergent":"action-led dystopias with a love story","The Outsiders":"gritty stories of friendship and loyalty","To Kill a Mockingbird":"moral, character-driven classics",
+"Speak":"honest, quiet stories about finding your voice","Thirteen Reasons Why":"intense contemporary dramas","Cinder":"fairy-tale remixes in a sci-fi setting","Ender's Game":"military sci-fi with a gifted-kid hook",
+"Eleanor & Park":"bittersweet first-love stories","Anna and the French Kiss":"swoony, travel-flavored romances","Pride and Prejudice":"witty romances with sharp social comedy","Jane Eyre":"gothic romance with a strong-willed heroine",
+"Mistborn: The Final Empire":"heists and rule-based magic systems","And Then There Were None":"locked-room whodunits","Frankenstein":"classic horror with philosophical weight","Fahrenheit 451":"short, urgent dystopias about censorship",
+"The Princess Bride":"funny, romantic fairy-tale adventure","The Hitchhiker's Guide to the Galaxy":"absurd, quotable science-fiction comedy","Ready Player One":"pop-culture-packed virtual-world quests",
+"The Name of the Wind":"lyrical epic fantasy with a storyteller hero","Dune":"sweeping political science fiction","The Martian":"problem-solving survival stories with snark","Project Hail Mary":"feel-good, science-heavy first-contact stories",
+"Gone Girl":"twisty marriage thrillers with unreliable narrators","The Girl with the Dragon Tattoo":"dark, procedural Nordic noir","Dracula":"gothic horror told through letters","The Shining":"slow-building haunted-place horror",
+"Misery":"claustrophobic psychological thrillers","Pet Sematary":"grief-driven supernatural horror","It":"nostalgic, epic horror about childhood friends","The Haunting of Hill House":"atmospheric ghost stories that stay ambiguous",
+"We Have Always Lived in the Castle":"eerie, unsettling character studies","Mexican Gothic":"gothic horror with historical and feminist bite","The Silent Patient":"fast psychological thrillers with a twist",
+"Big Little Lies":"suburban drama with a murder mystery","Where the Crawdads Sing":"lush nature settings with a mystery and a romance","The Seven Husbands of Evelyn Hugo":"glamorous, emotional old-Hollywood sagas",
+"Beach Read":"witty, heartfelt contemporary romance","The Hating Game":"enemies-to-lovers office romcoms","Outlander":"sweeping time-travel historical romance","Me Before You":"tearjerker love stories",
+"A Man Called Ove":"grumpy-with-a-heart-of-gold feel-good fiction","Good Omens":"irreverent British fantasy comedy","The Count of Monte Cristo":"revenge epics with elaborate plans","All the Light We Cannot See":"lyrical WWII fiction in short chapters",
+"The Nightingale":"emotional WWII stories about women's courage","Station Eleven":"quiet, literary post-apocalypse","The Handmaid's Tale":"chilling dystopias about power and control","1984":"bleak classic dystopias",
+"The Kite Runner":"emotional stories of guilt and redemption","Circe":"myth retellings from a woman's view","The Song of Achilles":"tragic, lyrical myth retellings","Piranesi":"strange, puzzle-box literary fantasy",
+"The Lies of Locke Lamora":"foul-mouthed fantasy heists","Annihilation":"eerie, weird-fiction science fiction","Bird Box":"tense, high-concept survival horror","The Thursday Murder Club":"cozy mysteries with witty pensioners",
+"Rebecca":"gothic suspense about a haunted marriage",
+"Charlie and the Chocolate Factory":"zany, inventive humor with a dark edge","The BFG":"whimsical wordplay and gentle giants","The Witches":"deliciously creepy comedy for brave kids",
+"James and the Giant Peach":"weird, funny adventures with underdog heroes","Fantastic Mr Fox":"short, clever animal capers","The Tale of Despereaux":"small-hero fairy tales with a storyteller's voice",
+"Because of Winn-Dixie":"gentle stories about dogs and small-town friendship","Diary of a Wimpy Kid":"illustrated humor that reluctant readers finish","Tales of a Fourth Grade Nothing":"sibling comedy with a kid's-eye view",
+"Are You There God? It's Me, Margaret.":"honest coming-of-age stories about growing up","Number the Stars":"gentle but serious WWII stories for younger readers","Inkheart":"book lovers who want books to come alive",
+"Artemis Fowl":"heist-minded readers who like a villain protagonist","The Bad Beginning":"dark comedy and wordplay with a gloomy narrator","Fablehaven":"creature-filled fantasy with a hidden-world hook",
+"Where the Red Fern Grows":"dog-and-boy stories that aren't afraid to make you cry","Walk Two Moons":"layered stories that unfold along a road trip","Maniac Magee":"fable-like stories about belonging",
+"The One and Only Ivan":"animal narrators with a lot of heart","Tuck Everlasting":"quiet fantasy about life, death and choices","Little Women":"cozy family stories set in the past","Peter Pan":"never-grow-up adventures with a bittersweet side",
+"Alice's Adventures in Wonderland":"nonsense, wordplay and logic puzzles","The Adventures of Tom Sawyer":"mischievous small-town adventure","A Wizard of Earthsea":"thoughtful, old-style fantasy about power and balance",
+"Alanna: The First Adventure":"girl-in-armor fantasy with training montages","Bud, Not Buddy":"hopeful historical road trips with humor","The Phantom Tollbooth":"wordplay lovers and curious kids",
+"The Wind in the Willows":"gentle riverbank classics with funny characters","Winnie-the-Pooh":"sweet, silly read-alouds","Island of the Blue Dolphins":"solitary survival stories","Hoot":"funny eco-mysteries with scrappy kids",
+"Wings of Fire: The Dragonet Prophecy":"dragon fans who want clans and prophecy","Warriors: Into the Wild":"animal-clan fantasy with rivalries and battles","The Wild Robot":"short, thoughtful stories about nature and belonging",
+"Out of My Mind":"empathetic stories about being underestimated","Fish in a Tree":"stories about learning differences and finding your people","A Christmas Carol":"ghost-story redemption arcs",
+"Treasure Island":"pirate adventures with a morally gray villain","The Secret Garden":"cozy, hopeful classics about healing","The Wee Free Men":"witty fantasy with a no-nonsense young heroine","The Lost Hero":"readers who finished Percy Jackson and want more",
+"The Red Pyramid":"Egyptian-myth adventures with sibling banter",
+"Eragon":"dragon-rider epics in the classic mold","The Golden Compass":"big-idea fantasy with daring heroines","The Fellowship of the Ring":"world-building lovers who enjoy long journeys","Sabriel":"dark fantasy with necromancy and a capable heroine",
+"Adventures of Huckleberry Finn":"river adventures that wrestle with hard history","Looking for Alaska":"emotional coming-of-age stories with philosophical dialogue","Paper Towns":"mystery-flavored teen road trips",
+"Turtles All the Way Down":"introspective teen novels about anxiety and friendship","Shadow and Bone":"Russian-inspired fantasy with a reluctant chosen one","City of Bones":"urban fantasy with demon hunters and drama",
+"The Hate U Give":"timely, powerful realistic fiction","Long Way Down":"novels in verse that read fast and hit hard","An Ember in the Ashes":"brutal, romantic fantasy with dual narrators","Red Queen":"dystopian-fantasy royal intrigue",
+"Legend":"cat-and-mouse dystopian thrillers","The Maze Runner":"fast puzzle-box survival stories","Miss Peregrine's Home for Peculiar Children":"quirky fantasy with creepy vintage photos","Scythe":"dark, thoughtful speculative fiction",
+"The Perks of Being a Wallflower":"letter-format stories about outsiders","The Catcher in the Rye":"voice-driven classics about alienation","Lord of the Flies":"survival allegories about human nature","Of Mice and Men":"short, devastating classics",
+"Animal Farm":"short political satire","The Great Gatsby":"tragic, glittering Jazz Age novels","Romeo and Juliet":"tragic romance and poetic language","Wuthering Heights":"stormy, obsessive gothic romance",
+"Great Expectations":"classic coming-of-age with memorable characters","A Tale of Two Cities":"historical drama with sacrifice and revolution","Strange Case of Dr Jekyll and Mr Hyde":"short, chilling classics",
+"The Picture of Dorian Gray":"decadent gothic with sharp wit","The War of the Worlds":"early sci-fi invasion stories","The Time Machine":"short classic science fiction with social commentary","The Call of the Wild":"dog-driven wilderness adventure",
+"Emma":"comedies of manners with a flawed heroine","Persuasion":"second-chance romance","Sense and Sensibility":"sister stories with romance and restraint","Guards! Guards!":"police-procedural fantasy and Discworld newcomers",
+"Mort":"comic fantasy with Death as a character","Foundation":"big-idea sci-fi about history and prediction","I, Robot":"puzzle-like stories about AI ethics","Skyward":"fighter-pilot sci-fi with heart",
+"Elantris":"clever magic-system fantasy in a single volume","The Way of Kings":"long epic fantasy with many viewpoints","The Eye of the World":"classic quest fantasy with a long-series commitment","Assassin's Apprentice":"character-first fantasy with slow-burn emotion",
+"Stardust":"light, witty fairy tales for adults","Throne of Glass":"assassin-heroine fantasy with romance","The Cruel Prince":"faerie courts and morally gray scheming","Daughter of Smoke & Bone":"lush, romantic fantasy with an epic love story",
+"Twilight":"swoony paranormal romance","The Martian Chronicles":"lyrical, melancholy science fiction","Something Wicked This Way Comes":"autumn-flavored dark fantasy","The Alchemist":"short, inspirational parables",
+"Wintergirls":"unflinching, lyrical novels about illness","Code Name Verity":"WWII friendship stories with twists",
+"Slaughterhouse-Five":"anti-war satire with sci-fi twists","Brave New World":"classic dystopias about pleasure and control","Oryx and Crake":"bleak speculative fiction about biotech","Childhood's End":"classic big-idea first-contact stories",
+"Do Androids Dream of Electric Sheep?":"noir sci-fi that questions what's human","Neuromancer":"cyberpunk with gritty style","Snow Crash":"fast, satirical cyberpunk","Hyperion":"frame-story sci-fi, like Canterbury Tales in space",
+"The Three-Body Problem":"hard sci-fi with big concepts","The Fifth Season":"inventive, unflinching epic fantasy","Parable of the Sower":"grounded, harrowing dystopian survival","Kindred":"time-travel stories that confront history",
+"All Systems Red":"short, funny sci-fi with a grumpy android","A Psalm for the Wild-Built":"cozy, hopeful science fiction","The Long Way to a Small, Angry Planet":"found-family space crews","Ancillary Justice":"cerebral space opera about identity",
+"Old Man's War":"military sci-fi with humor","Artemis":"wisecracking heists on the Moon","Red Rising":"brutal, addictive dystopian space opera","Dark Matter":"fast, mind-bending sci-fi thrillers",
+"Never Let Me Go":"quiet, devastating speculative literary fiction","The Remains of the Day":"restrained, melancholy literary fiction","Klara and the Sun":"gentle, thoughtful AI fiction","The Night Circus":"atmospheric, romantic fantasy",
+"Uprooted":"fairy-tale fantasy with a slow-burn romance","Spinning Silver":"rich, wintry fairy-tale retellings","The House in the Cerulean Sea":"cozy, found-family fantasy","Legends & Lattes":"low-stakes, cozy fantasy",
+"Jonathan Strange & Mr Norrell":"Austen-meets-magic alternate history","The Poppy War":"grimdark fantasy inspired by Chinese history","The Magicians":"darker, more cynical magical-school stories","A Game of Thrones":"political epic fantasy",
+"The Blade Itself":"gritty, funny grimdark","Fourth Wing":"dragon-rider romantasy","A Court of Thorns and Roses":"romantasy with faerie courts","Neverwhere":"urban fantasy under London",
+"The Ocean at the End of the Lane":"short, haunting fantasy about childhood","American Gods":"road-trip mythology and strangeness","The Big Sleep":"hard-boiled noir","The Maltese Falcon":"classic detective noir",
+"Angels & Demons":"short-chapter conspiracy thrillers","Jurassic Park":"science-gone-wrong thrillers","The Andromeda Strain":"procedural, science-heavy techno-thrillers","The Firm":"legal thrillers with paranoia",
+"A Time to Kill":"courtroom drama with moral weight","Along Came a Spider":"page-turning serial-killer thrillers","Killing Floor":"tough-guy action thrillers","The Girl on the Train":"unreliable-narrator domestic thrillers",
+"Sharp Objects":"dark, atmospheric Southern gothic mysteries","In the Woods":"literary, character-driven crime fiction","The Secret History":"dark academia with a murder at the center","Verity":"twisty, steamy psychological thrillers",
+"It Ends with Us":"emotional contemporary romance with heavy themes","Ugly Love":"angsty, steamy contemporary romance","Ninth House":"dark academia with occult secret societies","Rosemary's Baby":"paranoid, slow-burn horror",
+"The Exorcist":"intense possession horror","Carrie":"short, bleak teen horror","'Salem's Lot":"classic vampire-town horror","The Stand":"sprawling apocalyptic epics","Cujo":"single-location, relentless horror",
+"11/22/63":"time-travel historical page-turners","Interview with the Vampire":"lush, brooding vampire fiction","World War Z":"oral-history-style zombie fiction","The Turn of the Screw":"ambiguous Victorian ghost stories",
+"Anxious People":"humane, funny, heartfelt ensemble stories","The Midnight Library":"feel-good philosophical fiction","Eleanor Oliphant Is Completely Fine":"quirky, moving stories about loneliness","A Gentleman in Moscow":"elegant, charming historical fiction",
+"Bridget Jones's Diary":"chatty, funny romcoms","The Rosie Project":"light, quirky romantic comedies","Normal People":"slow, intimate literary romance","The Notebook":"classic tearjerker romance",
+"The Time Traveler's Wife":"love stories with a speculative twist","Red, White & Royal Blue":"banter-heavy queer romcoms","The Love Hypothesis":"fake-dating romcoms set in academia","People We Meet on Vacation":"friends-to-lovers romance",
+"Book Lovers":"bookish, enemies-to-lovers romance","Happy Place":"second-chance, fake-relationship romance","The Duke and I":"witty Regency romance with a rake","Crazy Rich Asians":"glitzy, gossipy romcoms",
+"The Great Alone":"wilderness survival dramas with family conflict","A Thousand Splendid Suns":"emotional stories of resilience","The Poisonwood Bible":"family sagas with political backdrops","Beloved":"haunting, lyrical literary fiction",
+"The Color Purple":"voice-driven, hopeful survival stories","Their Eyes Were Watching God":"lyrical classics about independence","Things Fall Apart":"short classics about colonialism's impact","One Hundred Years of Solitude":"magical realism and sprawling family sagas",
+"Norwegian Wood":"melancholy, tender coming-of-age fiction","The Old Man and the Sea":"short, stoic classics","The Stranger":"stark, existential short fiction","Crime and Punishment":"psychological, philosophical crime fiction",
+"Anna Karenina":"big, emotional Russian classics","Les Misérables":"long, sweeping social epics","Moby-Dick":"digressive, ambitious adventure classics","The Bell Jar":"intimate, confessional classics",
+"The Help":"emotional Southern historical fiction","The Underground Railroad":"inventive, harrowing historical fiction","The Pillars of the Earth":"long, immersive medieval sagas","Life of Pi":"philosophical survival adventure",
+"The Road":"sparse, bleak post-apocalyptic fiction","No Country for Old Men":"tense, minimalist crime fiction",
+"Redwall":"animal-kingdom epics with swords and feasts","Ranger's Apprentice: The Ruins of Gorlan":"training-and-adventure fantasy","Magic Tree House: Dinosaurs Before Dark":"new chapter-book readers who like history and adventure",
+"Magnus Chase and the Sword of Summer":"Riordan fans ready for Norse myth","The Mysterious Benedict Society":"puzzle lovers who like clever kid teams","Nevermoor: The Trials of Morrigan Crow":"Harry Potter fans who want a new whimsical world",
+"Amari and the Night Brothers":"secret-society fantasy with a grounded, modern heroine","The Mysterious Affair at Styles":"golden-age whodunits with fair clues","The Murder at the Vicarage":"cozy village mysteries",
+"The Princess Diaries":"light, funny, diary-style teen romcoms","To All the Boys I've Loved Before":"sweet, low-drama teen romance","The Selection":"reality-show-style dystopian romance",
+"Illuminae":"documents, chat logs and twists","Gone":"dark, fast survival stories with many viewpoints","Uglies":"dystopias about beauty and conformity","Children of Blood and Bone":"West African-inspired fantasy with high stakes",
+"Red Dragon":"procedural thrillers with a chilling villain","The Bourne Identity":"paranoid, globe-trotting action thrillers","The Shadow of the Wind":"book lovers who like gothic Barcelona mysteries","Lessons in Chemistry":"witty, feminist historical fiction",
+"Daisy Jones & The Six":"music history and interview-style fiction","The Last Wish":"dark, wry monster-hunter fantasy","Gideon the Ninth":"snarky, gothic sci-fi with necromancers","The Invisible Life of Addie LaRue":"romantic, sweeping fantasy across centuries",
+"A Darker Shade of Magic":"fast-paced portal fantasy","Mr. Mercedes":"cat-and-mouse crime thrillers","A Study in Scarlet":"classic detective stories and Holmes origins"
+};
+
+// [title, author, scary 0-5, romance 0-5, language 0-5, band, genres, content tags, premise]
+const RAW = [
+["The Hobbit","J.R.R. Tolkien",2,0,0,"mid","fantasy adventure classic","violence death","A reluctant homebody joins thirteen dwarves to rob a dragon."],
+["Charlotte's Web","E.B. White",0,0,0,"mid","classic","death animal-death grief","A pig, a spider, and a barn full of words."],
+["Percy Jackson: The Lightning Thief","Rick Riordan",2,0,0,"mid","fantasy adventure humor","violence","A twelve-year-old learns his father is a Greek god."],
+["Harry Potter and the Sorcerer's Stone","J.K. Rowling",2,0,0,"mid","fantasy adventure","bullying","An orphan finds out he is a wizard and starts school."],
+["Wonder","R.J. Palacio",0,0,0,"mid","contemporary","bullying","A boy with a facial difference starts fifth grade."],
+["Bridge to Terabithia","Katherine Paterson",0,0,1,"mid","contemporary classic","death child-death grief bullying","Two outsiders invent a kingdom in the woods."],
+["A Wrinkle in Time","Madeleine L'Engle",2,0,0,"mid","sci-fi fantasy classic","","Three odd guides send siblings across space to find their father."],
+["The Lion, the Witch and the Wardrobe","C.S. Lewis",1,0,0,"mid","fantasy classic adventure","violence death","Four siblings find a snowbound land behind a wardrobe."],
+["Coraline","Neil Gaiman",4,0,0,"mid","horror fantasy","kidnapping","A bored girl finds a door to a too-perfect other home."],
+["The Graveyard Book","Neil Gaiman",3,0,0,"mid","fantasy horror","violence death grief","A boy raised by ghosts after his family is murdered."],
+["Holes","Louis Sachar",1,0,0,"mid","adventure mystery humor","bullying racism violence","A juvenile camp, a dry lake, and a century-old curse."],
+["Hatchet","Gary Paulsen",2,0,0,"mid","adventure","death","A boy survives alone in the Canadian wilderness after a plane crash."],
+["The Westing Game","Ellen Raskin",0,0,0,"mid","mystery humor classic","","Sixteen heirs, a strange will, and a puzzle with a killer in it."],
+["Matilda","Roald Dahl",1,0,0,"mid","fantasy humor classic","abuse bullying","A brilliant girl outwits neglectful parents and a tyrant headmistress."],
+["Howl's Moving Castle","Diana Wynne Jones",1,2,0,"mid","fantasy romance","","A hat-maker cursed into old age moves in with a vain wizard."],
+["Ella Enchanted","Gail Carson Levine",1,3,0,"mid","fantasy romance humor","","A girl cursed with obedience sets out to break it."],
+["Anne of Green Gables","L.M. Montgomery",0,2,0,"mid","classic","death grief","An imaginative orphan reshapes a farming family's life."],
+
+["The Giver","Lois Lowry",2,1,0,"teen","dystopian","child-death violence","A boy chosen to hold his community's memories starts to question it."],
+["The Hunger Games","Suzanne Collins",3,2,1,"teen","dystopian adventure","violence child-death death war","Teenagers are forced to fight to the death on live television."],
+["The Fault in Our Stars","John Green",0,4,2,"teen","contemporary romance","illness death grief","Two teens with cancer fall in love."],
+["Six of Crows","Leigh Bardugo",3,3,2,"teen","fantasy adventure","violence abuse addiction sexual-assault","Six criminals attempt an impossible heist."],
+["The Book Thief","Markus Zusak",2,1,2,"teen","historical","war death child-death grief violence","A girl steals books in Nazi Germany, narrated by Death."],
+["Divergent","Veronica Roth",2,3,1,"teen","dystopian adventure","violence death","A girl picks a faction and hides what she really is."],
+["The Outsiders","S.E. Hinton",1,1,2,"teen","classic contemporary","violence death bullying","Rival teen gangs and one night that goes wrong."],
+["To Kill a Mockingbird","Harper Lee",1,0,2,"teen","classic historical","racism sexual-assault violence","A lawyer defends a Black man accused in 1930s Alabama, seen through his young daughter."],
+["Speak","Laurie Halse Anderson",1,1,1,"teen","contemporary","sexual-assault bullying","A freshman goes silent after an assault no one knows about."],
+["Thirteen Reasons Why","Jay Asher",1,1,2,"teen","contemporary mystery","suicide sexual-assault bullying death","A boy receives tapes explaining why a classmate ended her life."],
+["Cinder","Marissa Meyer",1,3,0,"teen","sci-fi fantasy romance","illness abuse","Cinderella retold with a cyborg mechanic in New Beijing."],
+["Ender's Game","Orson Scott Card",2,0,2,"teen","sci-fi","violence bullying child-death death","A gifted child is trained to command humanity's fleet."],
+["Eleanor & Park","Rainbow Rowell",0,4,3,"teen","contemporary romance","abuse bullying","Two misfits fall in love over mixtapes on a school bus."],
+["Anna and the French Kiss","Stephanie Perkins",0,5,1,"teen","romance contemporary humor","","An American sent to a Paris boarding school falls for a classmate."],
+["Pride and Prejudice","Jane Austen",0,4,0,"teen","classic romance","","Witty sparring, class anxiety, and a proud suitor in Regency England."],
+["Jane Eyre","Charlotte Brontë",2,4,0,"teen","classic romance","abuse death grief","An orphaned governess and her brooding employer's secret."],
+["Mistborn: The Final Empire","Brandon Sanderson",2,2,1,"teen","fantasy adventure","violence abuse sexual-assault death","A street thief joins a heist to topple an immortal emperor."],
+["And Then There Were None","Agatha Christie",3,1,0,"teen","mystery thriller classic","death violence suicide","Ten strangers on an island, killed one by one."],
+["Frankenstein","Mary Shelley",3,1,0,"teen","horror classic sci-fi","violence death child-death","A scientist abandons the creature he builds."],
+["Fahrenheit 451","Ray Bradbury",1,0,0,"teen","dystopian sci-fi classic","suicide death","A fireman who burns books begins to read them."],
+["The Princess Bride","William Goldman",1,4,0,"teen","fantasy romance humor adventure","violence","Pirates, giants and true love, framed as an abridged classic."],
+["The Hitchhiker's Guide to the Galaxy","Douglas Adams",0,1,1,"teen","sci-fi humor","","The Earth is demolished and one man hitchhikes across space."],
+["Ready Player One","Ernest Cline",0,2,2,"teen","sci-fi adventure","death","A teen hunts for a hidden prize inside a virtual world."],
+
+["The Name of the Wind","Patrick Rothfuss",1,2,1,"adult","fantasy","violence death","A famed innkeeper tells the true story behind his legend."],
+["Dune","Frank Herbert",1,1,0,"adult","sci-fi adventure classic","violence war death","A noble heir on a desert planet, and the spice that runs the galaxy."],
+["The Martian","Andy Weir",1,0,5,"adult","sci-fi humor adventure","","An astronaut stranded on Mars science-hacks his way to survival."],
+["Project Hail Mary","Andy Weir",1,0,2,"adult","sci-fi adventure humor","death","A lone amnesiac wakes on a ship carrying humanity's last chance."],
+["Gone Girl","Gillian Flynn",3,2,5,"adult","thriller mystery","violence sexual-assault abuse sexual-content death","A wife vanishes and her husband becomes the suspect."],
+["The Girl with the Dragon Tattoo","Stieg Larsson",3,2,3,"adult","thriller mystery","sexual-assault violence abuse sexual-content","A journalist and a hacker dig into a decades-old disappearance."],
+["Dracula","Bram Stoker",4,1,0,"adult","horror classic","violence death","The count arrives in England and a band of friends hunts him."],
+["The Shining","Stephen King",5,0,4,"adult","horror","abuse addiction violence death","A struggling writer and his family caretake a haunted hotel."],
+["Misery","Stephen King",4,0,3,"adult","horror thriller","violence addiction kidnapping abuse","A novelist is held captive by his self-described number one fan."],
+["Pet Sematary","Stephen King",5,0,4,"adult","horror","child-death animal-death grief violence death","A grieving father buries the dead in a place that returns them wrong."],
+["It","Stephen King",5,2,5,"adult","horror","child-death sexual-assault abuse bullying racism violence","Seven kids and an ancient evil in Derry, then again as adults."],
+["The Haunting of Hill House","Shirley Jackson",4,0,0,"adult","horror classic","suicide","Four people test a house that wants someone to stay."],
+["We Have Always Lived in the Castle","Shirley Jackson",3,0,0,"adult","horror mystery classic","bullying death violence","Two sisters live apart from a village that hates them."],
+["Mexican Gothic","Silvia Moreno-Garcia",4,2,1,"adult","horror historical","sexual-assault abuse violence racism death","A socialite investigates a decaying mansion in 1950s Mexico."],
+["The Silent Patient","Alex Michaelides",3,2,3,"adult","thriller mystery","suicide violence death","A painter stops speaking after a murder, and her therapist becomes obsessed."],
+["Big Little Lies","Liane Moriarty",2,3,4,"adult","contemporary mystery","abuse sexual-assault violence death","School-gate rivalries end in a death at a trivia night."],
+["Where the Crawdads Sing","Delia Owens",2,3,1,"adult","mystery literary","abuse sexual-assault death","A girl raised alone in a marsh becomes the town's murder suspect."],
+["The Seven Husbands of Evelyn Hugo","Taylor Jenkins Reid",0,4,3,"adult","historical contemporary romance","abuse sexual-content death","A Hollywood icon finally tells her life story."],
+["Beach Read","Emily Henry",0,5,3,"adult","romance contemporary humor","sexual-content grief","Two rival writers swap genres for a summer."],
+["The Hating Game","Sally Thorne",0,5,3,"adult","romance humor contemporary","sexual-content","Two executive assistants compete for one promotion."],
+["Outlander","Diana Gabaldon",2,5,3,"adult","historical romance fantasy","sexual-assault violence abuse war sexual-content","A WWII nurse falls through standing stones into 1743 Scotland."],
+["Me Before You","Jojo Moyes",0,4,2,"adult","romance contemporary","suicide illness sexual-assault grief","A caregiver is hired to cheer up a man left paralyzed."],
+["A Man Called Ove","Fredrik Backman",0,2,1,"adult","contemporary humor literary","suicide grief death","A grumpy widower's plans keep getting interrupted by his neighbors."],
+["Good Omens","Terry Pratchett & Neil Gaiman",1,1,2,"adult","fantasy humor","","An angel and a demon try to stop the apocalypse they've gotten comfortable avoiding."],
+["The Count of Monte Cristo","Alexandre Dumas",1,2,0,"adult","adventure classic historical","violence death","A wrongly imprisoned sailor engineers an elaborate revenge."],
+["All the Light We Cannot See","Anthony Doerr",1,1,1,"adult","historical literary","war death violence sexual-assault","A blind French girl and a German radio whiz in World War II."],
+["The Nightingale","Kristin Hannah",1,3,1,"adult","historical","war sexual-assault violence child-death death","Two sisters survive occupied France in very different ways."],
+["Station Eleven","Emily St. John Mandel",2,1,2,"adult","sci-fi literary dystopian","death illness violence grief","A traveling Shakespeare troupe after a pandemic ends the world."],
+["The Handmaid's Tale","Margaret Atwood",3,1,2,"adult","dystopian literary","sexual-assault abuse violence suicide","A woman is forced into reproductive servitude in a theocracy."],
+["1984","George Orwell",3,2,1,"adult","dystopian classic","abuse violence sexual-content","A clerk rewrites history for the Party until he rebels."],
+["The Kite Runner","Khaled Hosseini",2,0,2,"adult","literary historical","sexual-assault abuse war violence death racism","Two Afghan boys, one betrayal, and a lifetime of guilt."],
+["Circe","Madeline Miller",2,3,1,"adult","fantasy literary","sexual-assault violence abuse","A witch narrates her long exile among gods and mortals."],
+["The Song of Achilles","Madeline Miller",1,5,1,"adult","historical fantasy romance","war death sexual-content violence sexual-assault","The Trojan War told through Patroclus and Achilles."],
+["Piranesi","Susanna Clarke",1,0,0,"adult","fantasy mystery literary","death","A man catalogs an endless house of statues and tides."],
+["The Lies of Locke Lamora","Scott Lynch",2,1,5,"adult","fantasy adventure","violence death abuse","A con-artist crew crosses the city's crime boss."],
+["Annihilation","Jeff VanderMeer",4,0,1,"adult","sci-fi horror","death illness","A biologist enters a zone that rewrites everything in it."],
+["Bird Box","Josh Malerman",5,1,2,"adult","horror thriller","child-death violence suicide death","A mother leads two children blindfolded through a world where seeing kills."],
+["The Thursday Murder Club","Richard Osman",1,1,1,"adult","mystery humor","death illness grief","Four retirees run a cold-case club and land a live murder."],
+["Rebecca","Daphne du Maurier",3,3,0,"adult","classic mystery romance","suicide death abuse","A new bride is haunted by her husband's first wife."],
+["The Lost Hero","Rick Riordan",2,1,0,"mid","fantasy adventure humor","violence","Three demigods with no memories are sent on a quest by Hera."],
+["The Red Pyramid","Rick Riordan",2,0,0,"mid","fantasy adventure humor","violence","Two siblings host Egyptian gods and race to save their father."],
+["Charlie and the Chocolate Factory","Roald Dahl",1,0,0,"mid","fantasy humor classic","","Five children tour a candy maker's wild factory."],
+["The BFG","Roald Dahl",2,0,0,"mid","fantasy humor classic","kidnapping","A girl is carried off by a giant who isn't the man-eating kind."],
+["The Witches","Roald Dahl",3,0,0,"mid","fantasy horror humor classic","","A boy and his grandmother take on a convention of child-hating witches."],
+["James and the Giant Peach","Roald Dahl",1,0,0,"mid","fantasy adventure humor classic","abuse grief","A boy escapes cruel aunts inside an enormous peach."],
+["Fantastic Mr Fox","Roald Dahl",1,0,0,"mid","adventure humor classic","","A clever fox outwits three farmers who want him gone."],
+["The Tale of Despereaux","Kate DiCamillo",1,0,0,"mid","fantasy adventure","","A small mouse with big ideas falls for a princess."],
+["Because of Winn-Dixie","Kate DiCamillo",0,0,0,"mid","contemporary","grief","A girl and a stray dog make friends in a small Florida town."],
+["Diary of a Wimpy Kid","Jeff Kinney",0,0,0,"mid","humor contemporary","bullying","A middle schooler records his plan to get popular."],
+["Tales of a Fourth Grade Nothing","Judy Blume",0,0,0,"mid","humor contemporary","","A boy is outshone by his toddler brother, Fudge."],
+["Are You There God? It's Me, Margaret.","Judy Blume",0,1,0,"mid","contemporary","","A sixth grader sorts out puberty, friends, and faith."],
+["Number the Stars","Lois Lowry",2,0,0,"mid","historical","war death","A Danish girl helps hide her Jewish friend in 1943."],
+["Inkheart","Cornelia Funke",2,0,0,"mid","fantasy adventure","violence kidnapping","A bookbinder's daughter learns her father can read characters to life."],
+["Artemis Fowl","Eoin Colfer",1,0,0,"mid","fantasy sci-fi adventure humor","kidnapping violence","A twelve-year-old criminal mastermind kidnaps a fairy."],
+["The Bad Beginning","Lemony Snicket",1,0,0,"mid","humor mystery","abuse grief","Three orphans are handed to a scheming relative."],
+["Fablehaven","Brandon Mull",2,0,0,"mid","fantasy adventure","","Two siblings find their grandparents' land is a sanctuary for magical creatures."],
+["Where the Red Fern Grows","Wilson Rawls",1,0,0,"mid","adventure classic","animal-death grief violence","A boy in the Ozarks trains two hound dogs."],
+["Walk Two Moons","Sharon Creech",0,1,0,"mid","contemporary","death grief","A girl tells a friend's story on a road trip to find her mother."],
+["Maniac Magee","Jerry Spinelli",0,0,0,"mid","contemporary classic","racism","An orphaned boy runs through a town divided by race."],
+["The One and Only Ivan","Katherine Applegate",1,0,0,"mid","contemporary","animal-death abuse","A gorilla in a roadside mall zoo hatches a plan."],
+["Tuck Everlasting","Natalie Babbitt",1,1,0,"mid","fantasy classic","death kidnapping violence","A girl discovers a family that can't die."],
+["The Secret Garden","Frances Hodgson Burnett",1,0,0,"mid","classic","death grief illness","A lonely orphan finds a locked garden on a Yorkshire estate."],
+["Little Women","Louisa May Alcott",0,2,0,"mid","classic","death illness grief","Four sisters grow up in Civil War-era New England."],
+["Peter Pan","J.M. Barrie",1,0,0,"mid","fantasy adventure classic","violence","The boy who won't grow up takes three children to Neverland."],
+["Alice's Adventures in Wonderland","Lewis Carroll",1,0,0,"mid","fantasy humor classic","","A girl follows a rabbit into a world that makes no sense."],
+["The Adventures of Tom Sawyer","Mark Twain",1,1,0,"mid","adventure humor classic","racism violence","A mischievous boy on the Mississippi stumbles into a murder."],
+["A Wizard of Earthsea","Ursula K. Le Guin",2,0,0,"mid","fantasy classic adventure","death","A young mage's pride unleashes a shadow he must hunt."],
+["Alanna: The First Adventure","Tamora Pierce",1,2,0,"mid","fantasy adventure","violence illness","A girl disguises herself as a boy to train as a knight."],
+["Bud, Not Buddy","Christopher Paul Curtis",0,0,0,"mid","historical adventure humor","racism grief abuse","An orphan sets out across Depression-era Michigan to find his father."],
+["The Phantom Tollbooth","Norton Juster",1,0,0,"mid","fantasy humor classic","","A bored boy drives through a tollbooth into a land of words and numbers."],
+["The Wind in the Willows","Kenneth Grahame",0,0,0,"mid","fantasy classic adventure humor","","A mole, a rat, a badger and a very reckless toad."],
+["Winnie-the-Pooh","A.A. Milne",0,0,0,"mid","classic humor","","A bear of very little brain and his friends in the Hundred Acre Wood."],
+["Island of the Blue Dolphins","Scott O'Dell",1,0,0,"mid","adventure classic historical","animal-death death grief","A girl survives alone on an island for years."],
+["Hoot","Carl Hiaasen",0,0,1,"mid","humor mystery adventure","bullying","Kids try to save a patch of burrowing owls from a pancake house."],
+["Wings of Fire: The Dragonet Prophecy","Tui T. Sutherland",2,0,0,"mid","fantasy adventure","violence war","Five dragonets raised in a cave are meant to end a war."],
+["Warriors: Into the Wild","Erin Hunter",2,0,0,"mid","fantasy adventure","animal-death violence","A house cat joins wild clans in the forest."],
+["The Wild Robot","Peter Brown",1,0,0,"mid","sci-fi adventure","animal-death","A robot stranded on an island learns to live among animals."],
+["Out of My Mind","Sharon M. Draper",0,0,0,"mid","contemporary","bullying","A brilliant girl who cannot speak finally finds a way to be heard."],
+["Fish in a Tree","Lynda Mullaly Hunt",0,0,0,"mid","contemporary","bullying","A sixth grader hides that she can't read."],
+["A Christmas Carol","Charles Dickens",2,0,0,"mid","classic fantasy","death","A miser is visited by three ghosts."],
+["Treasure Island","Robert Louis Stevenson",2,0,0,"mid","adventure classic","violence death","A boy, a map, and a crew with secrets."],
+["The Wee Free Men","Terry Pratchett",1,0,0,"mid","fantasy humor","kidnapping","A young witch faces the Fairy Queen with help from six-inch blue men."],
+["Eragon","Christopher Paolini",2,1,0,"teen","fantasy adventure","violence death","A farm boy finds a dragon egg and becomes a Rider."],
+["The Golden Compass","Philip Pullman",3,0,0,"teen","fantasy adventure","kidnapping violence child-death","A girl in a parallel Oxford chases kidnapped children north."],
+["The Fellowship of the Ring","J.R.R. Tolkien",3,1,0,"teen","fantasy adventure classic","violence war death","Nine walkers set out to destroy a ring."],
+["Sabriel","Garth Nix",3,1,0,"teen","fantasy horror","violence death","A girl crosses into the land of the dead to find her father."],
+["Adventures of Huckleberry Finn","Mark Twain",1,0,1,"teen","classic adventure","racism violence abuse","A boy and an escaped slave float down the Mississippi."],
+["Looking for Alaska","John Green",1,3,3,"teen","contemporary","death grief sexual-content","A boarding-school boy falls for a girl who changes everything."],
+["Paper Towns","John Green",0,3,3,"teen","contemporary mystery","suicide","A boy follows clues left by the neighbor girl who vanished."],
+["Turtles All the Way Down","John Green",0,3,2,"teen","contemporary mystery","illness grief","A teenage girl searches for a missing billionaire while managing her anxiety."],
+["Shadow and Bone","Leigh Bardugo",2,3,1,"teen","fantasy adventure","violence","A mapmaker discovers a power that could end the Fold."],
+["City of Bones","Cassandra Clare",2,3,1,"teen","fantasy adventure romance","violence death","A girl sees a murder no one else can see and is pulled into a demon-hunting world."],
+["The Hate U Give","Angie Thomas",1,2,4,"teen","contemporary","racism violence death grief","A teen witnesses a police shooting of her childhood friend."],
+["Long Way Down","Jason Reynolds",2,0,3,"teen","contemporary literary","violence death grief","A boy rides an elevator down seven floors deciding on revenge."],
+["An Ember in the Ashes","Sabaa Tahir",3,3,1,"teen","fantasy adventure","violence sexual-assault abuse war","A slave and a soldier are drawn into a brutal empire's trials."],
+["Red Queen","Victoria Aveyard",2,3,1,"teen","dystopian fantasy romance","violence death","A thief with a forbidden power is hidden at court."],
+["Legend","Marie Lu",2,2,0,"teen","dystopian adventure","violence death","A prodigy soldier hunts the most-wanted boy in the republic."],
+["The Maze Runner","James Dashner",3,0,1,"teen","dystopian adventure","violence death child-death","Boys with no memories survive a living maze."],
+["Miss Peregrine's Home for Peculiar Children","Ransom Riggs",3,2,1,"teen","fantasy horror adventure","violence death","A teen follows his grandfather's last words to a strange island."],
+["Scythe","Neal Shusterman",3,1,1,"teen","sci-fi dystopian","violence death","In a world without death, two teens train as killers."],
+["The Perks of Being a Wallflower","Stephen Chbosky",1,2,4,"teen","contemporary","sexual-assault abuse addiction suicide","A shy freshman writes letters about friends and a hard year."],
+["The Catcher in the Rye","J.D. Salinger",1,1,3,"teen","classic literary","grief","A prep-school dropout wanders New York for a weekend."],
+["Lord of the Flies","William Golding",3,0,1,"teen","classic adventure dystopian","violence death child-death bullying","Schoolboys stranded on an island build a society that falls apart."],
+["Of Mice and Men","John Steinbeck",1,1,3,"teen","classic","animal-death death violence racism","Two migrant workers share a dream of a farm."],
+["Animal Farm","George Orwell",2,0,0,"teen","dystopian classic","violence animal-death","Farm animals overthrow their master, then rebuild the same hierarchy."],
+["The Great Gatsby","F. Scott Fitzgerald",1,4,1,"teen","classic literary","death violence","A millionaire's parties orbit a woman across the bay."],
+["Romeo and Juliet","William Shakespeare",1,5,1,"teen","classic romance","suicide death violence","Two feuding families, two teenagers, four days."],
+["Wuthering Heights","Emily Brontë",2,4,0,"teen","classic romance","abuse death violence","A foundling's obsession with Cathy wrecks two families."],
+["Great Expectations","Charles Dickens",1,3,0,"teen","classic","death abuse","An orphan comes into money from an unknown benefactor."],
+["A Tale of Two Cities","Charles Dickens",1,2,0,"teen","classic historical","violence war death","London and Paris during the French Revolution."],
+["Strange Case of Dr Jekyll and Mr Hyde","Robert Louis Stevenson",3,0,0,"teen","horror classic","violence death suicide","A respectable doctor and a violent stranger share a secret."],
+["The Picture of Dorian Gray","Oscar Wilde",3,2,0,"teen","classic horror literary","death suicide violence","A young man's portrait ages while he doesn't."],
+["The War of the Worlds","H.G. Wells",3,0,0,"teen","sci-fi classic","violence war death","Martians land in Victorian England."],
+["The Time Machine","H.G. Wells",2,1,0,"teen","sci-fi classic","violence","An inventor travels to the year 802,701."],
+["The Call of the Wild","Jack London",2,0,0,"teen","adventure classic","animal-death violence abuse","A sled dog reverts to the wild during the Klondike gold rush."],
+["Emma","Jane Austen",0,4,0,"teen","classic romance humor","","A meddling matchmaker misreads everyone, herself included."],
+["Persuasion","Jane Austen",0,5,0,"teen","classic romance","","Two former lovers meet again after eight years."],
+["Sense and Sensibility","Jane Austen",0,4,0,"teen","classic romance","","Two sisters, one cautious and one passionate, navigate money and love."],
+["Guards! Guards!","Terry Pratchett",1,1,1,"teen","fantasy humor mystery","violence","A dragon, a secret society, and the least competent watch in the city."],
+["Mort","Terry Pratchett",1,1,1,"teen","fantasy humor","death","Death takes on an apprentice."],
+["Foundation","Isaac Asimov",0,0,0,"teen","sci-fi classic","","A mathematician plans to shorten the fall of a galactic empire."],
+["I, Robot","Isaac Asimov",1,0,0,"teen","sci-fi classic","","Linked stories about robots and the three laws."],
+["Skyward","Brandon Sanderson",1,1,1,"teen","sci-fi adventure","war death","A girl branded a coward's daughter trains as a pilot."],
+["Elantris","Brandon Sanderson",2,2,0,"teen","fantasy","violence death","A fallen city of ruined god-like people, and a prince who joins them."],
+["The Way of Kings","Brandon Sanderson",2,1,1,"teen","fantasy adventure","violence war abuse death","A soldier-slave, a scholar and a warlord in a land of storms."],
+["The Eye of the World","Robert Jordan",2,1,0,"teen","fantasy adventure","violence death","Three village boys flee when something starts hunting them."],
+["Assassin's Apprentice","Robin Hobb",2,1,1,"teen","fantasy","violence abuse animal-death","A royal bastard is trained as the king's assassin."],
+["Stardust","Neil Gaiman",1,3,1,"teen","fantasy romance adventure","violence","A young man crosses the wall to fetch a fallen star."],
+["A Study in Scarlet","Arthur Conan Doyle",1,0,0,"teen","mystery classic","death violence","Holmes and Watson meet and take their first case."],
+["Throne of Glass","Sarah J. Maas",3,3,2,"teen","fantasy adventure romance","violence abuse","An assassin competes to become the king's champion."],
+["The Cruel Prince","Holly Black",3,3,2,"teen","fantasy romance","violence abuse bullying","A mortal girl is raised among faeries who despise her."],
+["Daughter of Smoke & Bone","Laini Taylor",2,5,1,"teen","fantasy romance","violence war","A blue-haired art student runs errands for monsters."],
+["Twilight","Stephenie Meyer",2,5,0,"teen","fantasy romance","violence","A new girl falls for a boy who isn't human."],
+["The Martian Chronicles","Ray Bradbury",1,0,0,"teen","sci-fi classic","death war","Linked stories of humans colonizing Mars."],
+["Something Wicked This Way Comes","Ray Bradbury",3,0,0,"teen","horror fantasy classic","death","Two boys and a sinister carnival."],
+["The Alchemist","Paulo Coelho",0,2,0,"teen","literary adventure","","A shepherd travels from Spain to Egypt after a recurring dream."],
+["Wintergirls","Laurie Halse Anderson",2,1,3,"teen","contemporary","eating-disorder self-harm death grief","A girl battling anorexia is haunted by her best friend's death."],
+["Code Name Verity","Elizabeth Wein",3,1,2,"teen","historical mystery thriller","war violence abuse death","A captured spy writes her confession for the Gestapo."],
+["Slaughterhouse-Five","Kurt Vonnegut",2,1,3,"adult","sci-fi classic literary humor","war death violence","A soldier comes unstuck in time after Dresden."],
+["Brave New World","Aldous Huxley",1,2,1,"adult","dystopian sci-fi classic","sexual-content suicide addiction","An engineered society trades freedom for comfort."],
+["Oryx and Crake","Margaret Atwood",3,2,3,"adult","dystopian sci-fi literary","sexual-assault abuse violence death","A man recalls how the world ended."],
+["Childhood's End","Arthur C. Clarke",2,0,0,"adult","sci-fi classic","death","Benevolent aliens arrive and end war, at a price."],
+["Do Androids Dream of Electric Sheep?","Philip K. Dick",2,1,1,"adult","sci-fi classic dystopian","violence animal-death","A bounty hunter retires androids in a ruined San Francisco."],
+["Neuromancer","William Gibson",3,2,3,"adult","sci-fi classic thriller","violence addiction","A washed-up hacker takes one last job."],
+["Snow Crash","Neal Stephenson",2,1,4,"adult","sci-fi humor thriller","violence","A pizza-delivering hacker fights a virus in the metaverse."],
+["Hyperion","Dan Simmons",4,3,3,"adult","sci-fi horror","violence death sexual-content","Seven pilgrims tell their stories on the way to the Time Tombs."],
+["The Three-Body Problem","Liu Cixin",2,0,1,"adult","sci-fi","violence death suicide war","A signal sent decades ago gets a reply."],
+["The Fifth Season","N.K. Jemisin",3,2,3,"adult","fantasy sci-fi","child-death abuse violence sexual-assault","A woman searches for her daughter as the world cracks open."],
+["Parable of the Sower","Octavia E. Butler",4,1,2,"adult","dystopian sci-fi","violence sexual-assault death","A teen in a collapsing California founds a new faith."],
+["Kindred","Octavia E. Butler",3,1,2,"adult","sci-fi historical","racism sexual-assault violence abuse","A modern woman is pulled back to a slave plantation."],
+["All Systems Red","Martha Wells",1,0,1,"adult","sci-fi humor","violence death","A security android hacks its governor module and just wants to watch TV."],
+["A Psalm for the Wild-Built","Becky Chambers",0,0,0,"adult","sci-fi","","A tea monk meets a robot after a long separation of their kinds."],
+["The Long Way to a Small, Angry Planet","Becky Chambers",1,2,1,"adult","sci-fi adventure","death","A new crew member joins a tunneling ship's long journey."],
+["Ancillary Justice","Ann Leckie",2,1,1,"adult","sci-fi","violence war death","A ship's mind in a single body hunts revenge."],
+["Old Man's War","John Scalzi",2,2,2,"adult","sci-fi humor adventure","war violence death","Seventy-five-year-olds join the army for a second life."],
+["Artemis","Andy Weir",1,1,4,"adult","sci-fi thriller humor","violence","A smuggler on the Moon gets pulled into a heist."],
+["Red Rising","Pierce Brown",4,2,3,"adult","sci-fi dystopian adventure","violence abuse death child-death","A miner infiltrates the elite who rule Mars."],
+["Dark Matter","Blake Crouch",3,3,3,"adult","sci-fi thriller","violence kidnapping","A physicist is kidnapped and wakes in a life that isn't his."],
+["Never Let Me Go","Kazuo Ishiguro",2,3,1,"adult","sci-fi literary dystopian","death illness","Three friends from a strange boarding school grow up."],
+["The Remains of the Day","Kazuo Ishiguro",0,3,0,"adult","literary historical","","A butler reflects on service and missed chances."],
+["Klara and the Sun","Kazuo Ishiguro",1,1,0,"adult","sci-fi literary","illness","An artificial friend watches over a sick girl."],
+["The Night Circus","Erin Morgenstern",1,4,1,"adult","fantasy romance","death","Two magicians are bound to a contest inside a traveling circus."],
+["Uprooted","Naomi Novik",3,3,1,"adult","fantasy romance","violence sexual-content","A village girl is taken by a wizard to his tower."],
+["Spinning Silver","Naomi Novik",2,2,1,"adult","fantasy","abuse violence","A moneylender's daughter strikes a deal with the Staryk."],
+["The House in the Cerulean Sea","TJ Klune",0,3,1,"adult","fantasy romance humor","bullying","A caseworker visits an orphanage for magical children."],
+["Legends & Lattes","Travis Baldree",0,3,1,"adult","fantasy romance humor","violence","An orc swordswoman retires to open a coffee shop."],
+["Jonathan Strange & Mr Norrell","Susanna Clarke",2,1,0,"adult","fantasy historical","violence death","Two magicians revive English magic during the Napoleonic wars."],
+["The Poppy War","R.F. Kuang",5,1,3,"adult","fantasy","war violence sexual-assault abuse addiction child-death","A war orphan enters an elite military academy."],
+["The Magicians","Lev Grossman",3,3,5,"adult","fantasy","sexual-content sexual-assault violence addiction","A disaffected student enrolls in a secret college of magic."],
+["A Game of Thrones","George R.R. Martin",3,3,4,"adult","fantasy","sexual-assault violence child-death abuse sexual-content war","Noble houses fight for a throne as winter approaches."],
+["The Blade Itself","Joe Abercrombie",3,1,5,"adult","fantasy","violence abuse","A torturer, a barbarian and a vain swordsman are pulled into a war."],
+["Fourth Wing","Rebecca Yarros",3,5,4,"adult","fantasy romance","sexual-content violence death war","A frail cadet must survive dragon rider training."],
+["A Court of Thorns and Roses","Sarah J. Maas",3,5,3,"adult","fantasy romance","sexual-content violence abuse","A huntress is taken to a faerie realm."],
+["Neverwhere","Neil Gaiman",3,2,3,"adult","fantasy","violence death","A man falls through the cracks into London Below."],
+["The Ocean at the End of the Lane","Neil Gaiman",4,0,1,"adult","fantasy horror","suicide abuse animal-death","A man returns to the farm where something strange happened in his childhood."],
+["American Gods","Neil Gaiman",3,1,5,"adult","fantasy","violence sexual-content death suicide","An ex-con becomes bodyguard to a con-man god."],
+["The Big Sleep","Raymond Chandler",2,1,1,"adult","mystery thriller classic","violence death sexual-content","A private eye is hired by a dying millionaire."],
+["The Maltese Falcon","Dashiell Hammett",2,1,1,"adult","mystery thriller classic","violence death","A detective hunts a jeweled statue after his partner is shot."],
+["Angels & Demons","Dan Brown",3,1,1,"adult","thriller mystery","violence death","A Harvard professor chases an ancient brotherhood across Rome."],
+["Jurassic Park","Michael Crichton",4,0,2,"adult","sci-fi thriller adventure","violence death animal-death","A theme park of cloned dinosaurs loses control."],
+["The Andromeda Strain","Michael Crichton",2,0,1,"adult","sci-fi thriller","death","Scientists race to contain a deadly microbe."],
+["The Firm","John Grisham",2,1,2,"adult","thriller","violence death","A young lawyer discovers his firm's secret."],
+["A Time to Kill","John Grisham",3,1,2,"adult","thriller","racism sexual-assault violence death","A small-town lawyer defends a father who killed his daughter's attackers."],
+["Along Came a Spider","James Patterson",4,1,2,"adult","thriller mystery","kidnapping violence death","A detective hunts a kidnapper of two schoolchildren."],
+["Killing Floor","Lee Child",3,1,3,"adult","thriller","violence death","A drifter is arrested for a murder in a small Georgia town."],
+["The Girl on the Train","Paula Hawkins",3,2,4,"adult","thriller mystery","abuse addiction violence death","A commuter watches a couple from the train and sees something."],
+["Sharp Objects","Gillian Flynn",4,1,5,"adult","thriller mystery","self-harm abuse child-death violence","A reporter returns to her small hometown to cover two murders."],
+["In the Woods","Tana French",3,2,4,"adult","mystery thriller","child-death violence death","A detective with a buried past investigates a girl's murder."],
+["The Secret History","Donna Tartt",2,2,4,"adult","literary mystery","violence death addiction","Classics students cover up a killing."],
+["Verity","Colleen Hoover",3,4,3,"adult","thriller romance","child-death sexual-content violence","A writer hired to finish a series finds a hidden manuscript."],
+["It Ends with Us","Colleen Hoover",1,5,3,"adult","romance contemporary","abuse sexual-content violence","A woman's new romance echoes her past."],
+["Ugly Love","Colleen Hoover",0,5,3,"adult","romance contemporary","sexual-content grief","A pilot and a nurse agree to no feelings."],
+["Ninth House","Leigh Bardugo",4,2,5,"adult","fantasy horror mystery","sexual-assault violence addiction abuse death","A dropout is recruited to monitor Yale's secret societies."],
+["Rosemary's Baby","Ira Levin",4,1,1,"adult","horror","sexual-assault death","A pregnant woman suspects her neighbors."],
+["The Exorcist","William Peter Blatty",5,0,5,"adult","horror","violence death","A mother turns to two priests as her daughter changes."],
+["Carrie","Stephen King",4,1,3,"adult","horror","bullying abuse violence death","A bullied girl with telekinetic powers reaches her limit."],
+["'Salem's Lot","Stephen King",5,1,3,"adult","horror","violence death child-death","Vampires take over a small Maine town."],
+["The Stand","Stephen King",4,2,4,"adult","horror dystopian fantasy","violence death sexual-assault","A plague kills most of humanity and survivors choose sides."],
+["Cujo","Stephen King",5,0,4,"adult","horror","child-death animal-death violence death","A rabid dog traps a mother and son in a car."],
+["11/22/63","Stephen King",3,3,3,"adult","sci-fi historical thriller","violence death abuse","A teacher goes back to stop the Kennedy assassination."],
+["Interview with the Vampire","Anne Rice",3,2,1,"adult","horror romance classic","violence death child-death sexual-content","A vampire tells his life story to a reporter."],
+["World War Z","Max Brooks",4,0,3,"adult","horror sci-fi","violence death war","Interviews with survivors of the zombie war."],
+["The Turn of the Screw","Henry James",3,0,0,"adult","horror classic","death child-death","A governess believes ghosts are targeting her charges."],
+["Anxious People","Fredrik Backman",0,2,1,"adult","contemporary humor","suicide grief","A failed bank robber takes an apartment viewing hostage."],
+["The Midnight Library","Matt Haig",0,3,1,"adult","fantasy contemporary","suicide grief","A woman gets to try the lives she didn't live."],
+["Eleanor Oliphant Is Completely Fine","Gail Honeyman",0,2,2,"adult","contemporary humor","abuse suicide addiction grief","A socially awkward office worker's careful routine cracks."],
+["A Gentleman in Moscow","Amor Towles",0,3,1,"adult","historical literary","suicide","A count is sentenced to house arrest in a grand hotel."],
+["Bridget Jones's Diary","Helen Fielding",0,4,4,"adult","romance humor contemporary","sexual-content","A thirtysomething keeps a diary about love and weight."],
+["The Rosie Project","Graeme Simsion",0,4,1,"adult","romance humor contemporary","","A professor designs a questionnaire to find a wife."],
+["Normal People","Sally Rooney",0,4,3,"adult","literary romance contemporary","sexual-content abuse suicide","Two classmates circle each other over several years."],
+["The Notebook","Nicholas Sparks",0,5,1,"adult","romance","illness grief","An old man reads to a woman who has forgotten their story."],
+["The Time Traveler's Wife","Audrey Niffenegger",1,5,4,"adult","romance sci-fi","sexual-content grief death","A man who time-travels involuntarily loves a woman waiting in his present."],
+["Red, White & Royal Blue","Casey McQuiston",0,5,4,"adult","romance humor contemporary","sexual-content","The president's son and a prince fake a friendship."],
+["The Love Hypothesis","Ali Hazelwood",0,5,2,"adult","romance humor contemporary","sexual-content","A PhD student fakes a relationship with a rival professor."],
+["People We Meet on Vacation","Emily Henry",0,5,3,"adult","romance contemporary humor","sexual-content","Best friends take one trip a year until one goes wrong."],
+["Book Lovers","Emily Henry",0,5,3,"adult","romance contemporary humor","sexual-content grief","A cutthroat literary agent and an editor keep colliding in a small town."],
+["Happy Place","Emily Henry",0,5,3,"adult","romance contemporary","sexual-content","Exes pretend to still be together for one last vacation."],
+["The Duke and I","Julia Quinn",0,5,1,"adult","historical romance humor","sexual-content abuse","A duke and a viscount's sister agree to fake a courtship."],
+["Crazy Rich Asians","Kevin Kwan",0,4,2,"adult","romance humor contemporary","","A professor meets her boyfriend's fabulously wealthy family in Singapore."],
+["The Great Alone","Kristin Hannah",3,3,1,"adult","historical","abuse violence death","A family moves to Alaska to escape a father's demons."],
+["A Thousand Splendid Suns","Khaled Hosseini",2,2,1,"adult","literary historical","abuse violence sexual-assault war death","Two Afghan women share a house and a husband."],
+["The Poisonwood Bible","Barbara Kingsolver",2,1,1,"adult","literary historical","child-death racism abuse death","A missionary family moves to the Congo in 1959."],
+["Beloved","Toni Morrison",4,2,2,"adult","literary historical","child-death sexual-assault abuse racism violence","A former slave is haunted by what she did to escape."],
+["The Color Purple","Alice Walker",1,3,2,"adult","literary classic historical","sexual-assault abuse racism violence sexual-content","A woman's letters trace her survival and friendships."],
+["Their Eyes Were Watching God","Zora Neale Hurston",1,4,1,"adult","literary classic","abuse racism violence death","A woman looks back on three marriages."],
+["Things Fall Apart","Chinua Achebe",2,0,0,"adult","literary classic historical","violence death child-death suicide","A proud Igbo man's world is upended by colonizers."],
+["One Hundred Years of Solitude","Gabriel García Márquez",2,3,1,"adult","literary fantasy classic","sexual-content violence death suicide","Seven generations of the Buendía family in Macondo."],
+["Norwegian Wood","Haruki Murakami",0,4,2,"adult","literary romance","suicide sexual-content grief","A man recalls his student years and two very different women."],
+["The Old Man and the Sea","Ernest Hemingway",1,0,0,"teen","classic literary adventure","animal-death","An aging fisherman battles an enormous marlin."],
+["The Stranger","Albert Camus",1,1,0,"adult","literary classic","violence death","A detached man commits a killing on a beach in Algiers."],
+["Crime and Punishment","Fyodor Dostoevsky",2,1,0,"adult","literary classic","violence death abuse","A student murders a pawnbroker and unravels."],
+["Anna Karenina","Leo Tolstoy",1,5,0,"adult","literary classic romance","suicide death","A married aristocrat's affair splits her from society."],
+["Les Misérables","Victor Hugo",1,3,0,"adult","classic historical literary","violence war death child-death","A paroled convict tries to remake himself in France."],
+["Moby-Dick","Herman Melville",2,0,0,"adult","classic adventure literary","animal-death violence death","A captain's obsession with a white whale."],
+["The Bell Jar","Sylvia Plath",1,2,2,"adult","literary classic","suicide self-harm illness","A talented young woman's mind unravels during a New York internship."],
+["The Help","Kathryn Stockett",1,2,2,"adult","historical","racism abuse","Black maids in 1960s Mississippi tell their stories to a young writer."],
+["The Underground Railroad","Colson Whitehead",4,1,2,"adult","literary historical","violence racism sexual-assault abuse death","A runaway rides a literal railroad beneath the South."],
+["The Pillars of the Earth","Ken Follett",2,3,2,"adult","historical","sexual-assault violence death child-death sexual-content","A cathedral rises over decades of English civil war."],
+["Life of Pi","Yann Martel",3,0,1,"adult","adventure literary","animal-death death violence","A boy survives a shipwreck on a lifeboat with a tiger."],
+["The Road","Cormac McCarthy",5,0,2,"adult","dystopian literary","violence death sexual-assault","A father and son walk through a burned America."],
+["No Country for Old Men","Cormac McCarthy",4,0,3,"adult","thriller literary","violence death","A hunter finds drug money and a killer follows."],
+["Redwall","Brian Jacques",2,0,0,"mid","fantasy adventure","violence death war","Mice defend their abbey from a rat warlord."],
+["Ranger's Apprentice: The Ruins of Gorlan","John Flanagan",2,0,0,"mid","fantasy adventure","violence death","An orphan is chosen as a ranger's apprentice."],
+["Magic Tree House: Dinosaurs Before Dark","Mary Pope Osborne",0,0,0,"mid","adventure","","Two siblings find a tree house that travels through time."],
+["Magnus Chase and the Sword of Summer","Rick Riordan",2,0,0,"mid","fantasy adventure humor","violence death","A homeless teen is pulled into a Norse myth quest."],
+["The Mysterious Benedict Society","Trenton Lee Stewart",1,0,0,"mid","mystery adventure","","Four gifted kids infiltrate a sinister school."],
+["Nevermoor: The Trials of Morrigan Crow","Jessica Townsend",1,0,0,"mid","fantasy adventure","","A cursed girl escapes her fate in a magical city."],
+["Amari and the Night Brothers","B.B. Alston",2,0,0,"mid","fantasy adventure","bullying","A girl discovers a secret supernatural bureau after her brother vanishes."],
+["The Mysterious Affair at Styles","Agatha Christie",1,1,0,"teen","mystery classic","death","Poirot's first case, a poisoning at a country house."],
+["The Murder at the Vicarage","Agatha Christie",1,1,0,"teen","mystery classic humor","death","Miss Marple enters a village murder case."],
+["The Princess Diaries","Meg Cabot",0,3,0,"teen","contemporary humor romance","","A New York teen learns she is heir to a European throne."],
+["To All the Boys I've Loved Before","Jenny Han",0,4,0,"teen","romance contemporary","","A girl's secret love letters get mailed out."],
+["The Selection","Kiera Cass",1,4,0,"teen","dystopian romance","violence","Thirty-five girls compete to marry a prince."],
+["Illuminae","Amie Kaufman & Jay Kristoff",3,2,4,"teen","sci-fi thriller","violence death child-death","Exes flee a corporate attack, told in documents and logs."],
+["Gone","Michael Grant",4,1,2,"teen","sci-fi dystopian","violence death child-death abuse bullying","Everyone over fourteen vanishes from a small town."],
+["Uglies","Scott Westerfeld",1,2,0,"teen","dystopian sci-fi","","A girl about to be made pretty discovers the cost."],
+["Children of Blood and Bone","Tomi Adeyemi",3,3,1,"teen","fantasy adventure","violence abuse death","A girl races to bring magic back to a kingdom that killed it."],
+["Red Dragon","Thomas Harris",4,1,3,"adult","thriller horror","violence death child-death abuse","A retired profiler is pulled back to catch a killer who targets families."],
+["The Bourne Identity","Robert Ludlum",3,2,2,"adult","thriller adventure","violence death","A man with no memory is hunted by assassins."],
+["The Shadow of the Wind","Carlos Ruiz Zafón",2,3,1,"adult","literary mystery historical","violence death abuse","A boy discovers a forgotten novel and its vanished author."],
+["Lessons in Chemistry","Bonnie Garmus",0,3,2,"adult","historical humor contemporary","sexual-assault death suicide grief","A chemist in 1960s America becomes a TV cooking star."],
+["Daisy Jones & The Six","Taylor Jenkins Reid",1,4,5,"adult","historical contemporary romance","addiction sexual-content","An oral history of a 1970s band's rise and breakup."],
+["The Last Wish","Andrzej Sapkowski",3,2,3,"adult","fantasy adventure","violence sexual-content","Linked stories about a monster-hunting witcher."],
+["Gideon the Ninth","Tamsyn Muir",4,1,3,"adult","sci-fi fantasy horror mystery humor","violence death","A swordswoman and a necromancer investigate a haunted house in space."],
+["The Invisible Life of Addie LaRue","V.E. Schwab",2,4,2,"adult","fantasy romance historical","sexual-content abuse death","A woman cursed to be forgotten finds someone who remembers."],
+["A Darker Shade of Magic","V.E. Schwab",3,2,2,"adult","fantasy adventure","violence death","A traveler between parallel Londons smuggles a dangerous artifact."],
+["Mr. Mercedes","Stephen King",4,1,4,"adult","thriller mystery","violence death suicide","A retired detective goes after a killer who taunts him."],
+];
+const BOOKS = RAW.map(r => ({ t:r[0], a:r[1], sc:r[2], ro:r[3], la:r[4], ag:r[5], g:r[6].split(" ").filter(Boolean), tr:r[7].split(" ").filter(Boolean), d:r[8], s:SERIES[r[0]]||"", f:FANS[r[0]]||("readers who like "+r[6].split(" ").slice(0,2).join(" and ")+" stories") }));
+
+const GENRES = ["fantasy","sci-fi","mystery","thriller","horror","romance","historical","literary","contemporary","adventure","classic","dystopian","humor"];
+const TRIG = {
+  violence:"Graphic violence", death:"Major character death", "child-death":"Death of a child",
+  "animal-death":"Animal death", "sexual-content":"Explicit sex", "sexual-assault":"Sexual assault",
+  abuse:"Abuse", suicide:"Suicide", war:"War", racism:"Racism", addiction:"Addiction",
+  grief:"Heavy grief", bullying:"Bullying", illness:"Serious illness", kidnapping:"Kidnapping",
+  "self-harm":"Self-harm", "eating-disorder":"Eating disorder"
+};
+const SCALES = {
+  sc:["None","Mild","Uneasy","Tense","Frightening","Nightmare fuel"],
+  ro:["None","A hint","A subplot","A major thread","Central","The whole point"],
+  la:["Squeaky clean","Mild","Some swearing","Regular swearing","Frequent","Anything goes"]
+};
+
+function jitter(title, seed) {
+  let h = seed * 2654435761 >>> 0;
+  for (let i = 0; i < title.length; i++) h = Math.imul(h ^ title.charCodeAt(i), 16777619) >>> 0;
+  return (h % 400) / 100; // 0..4: breaks ties, changes per search
+}
+
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\./g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+function authorMatch(bookAuthor, q) {
+  const words = new Set(norm(bookAuthor).split(" "));
+  const toks = norm(q).split(" ").filter(Boolean);
+  return toks.length > 0 && toks.every(t => words.has(t));
+}
+// Style profile of an author from their catalog books: mean scariness/romance, genre weights 0..1.
+function buildProfile(name) {
+  const bs = BOOKS.filter(b => authorMatch(b.a, name));
+  if (!bs.length) return null;
+  const w = {};
+  for (const b of bs) for (const g of b.g) w[g] = (w[g] || 0) + 1 / bs.length;
+  return { name, sc: bs.reduce((a, b) => a + b.sc, 0) / bs.length, ro: bs.reduce((a, b) => a + b.ro, 0) / bs.length, w };
+}
+function simScore(b, P) {
+  const gs = b.g.reduce((a, g) => a + (P.w[g] || 0), 0) / Math.max(1, b.g.length);
+  const ls = 1 - (Math.abs(b.sc - P.sc) + Math.abs(b.ro - P.ro)) / 10;
+  return 0.65 * gs + 0.35 * ls;
+}
+
+function rank(p, seed) {
+  const out = [];
+  const authors = p.authors || [], mode = p.authorMode || "like", profiles = p.profiles || [];
+  for (const b of BOOKS) {
+    if (p.age === "kid" && b.ag !== "mid") continue;
+    if (p.age === "teen" && b.ag === "adult") continue;
+    if (b.la > p.la) continue;
+    if (b.tr.some(t => p.avoid.includes(t))) continue;
+    const own = authors.some(a => authorMatch(b.a, a));
+    if (authors.length && mode === "only" && !own) continue;
+    if (authors.length && mode === "like" && p.skipOwn && own) continue;
+    let s = 100;
+    if (mode === "like" && profiles.length) s += 40 * Math.max(...profiles.map(P => simScore(b, P)));
+    if (p.sc != null) s -= 14 * Math.abs(b.sc - p.sc);
+    if (p.ro != null) s -= 14 * Math.abs(b.ro - p.ro);
+    if (p.genres.length) {
+      const n = b.g.filter(x => p.genres.includes(x)).length;
+      s += n ? 20 + 6 * (n - 1) : -35;
+    }
+    if (p.age === "teen" && b.ag === "mid") s -= 15;
+    if (p.age === "adult") { if (b.ag === "mid") s -= 30; else if (b.ag === "teen") s -= 8; }
+    s += jitter(b.t, seed);
+    out.push({ b, s });
+  }
+  out.sort((x, y) => y.s - x.s);
+  return out.map(x => x.b);
+}
+
+function reasonFor(b, p) {
+  const bits = [];
+  if ((p.authors || []).length && p.authorMode === "only") bits.push("By " + b.a + ", one of your authors.");
+  if (p.authorMode === "like" && (p.profiles || []).length) {
+    const near = p.profiles.filter(P => simScore(b, P) >= 0.45).map(P => P.name);
+    if (near.length) bits.push("Close to the style of " + near.join(" and ") + ".");
+  }
+  const g = b.g.filter(x => p.genres.includes(x));
+  if (g.length) bits.push("Genre match: " + g.join(", ") + ".");
+  const lv = [];
+  if (p.sc != null) lv.push("scary " + b.sc);
+  if (p.ro != null) lv.push("romance " + b.ro);
+  lv.push("language " + b.la);
+  bits.push("Levels: " + lv.join(", ") + ".");
+  if (p.avoid.length) bits.push("Clear of your flagged topics.");
+  return bits.join(" ");
+}
+/*END_LOGIC*/
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const state = { genres:new Set(), avoid:new Set(), authors:[], ranked:[], shown:0, seed:1, prefs:null, ctrl:null, token:0 };
+let sample = null;
+if (window.claude && typeof window.claude.use === "function") {
+  window.claude.use("sample").then(s => { sample = s || null; }).catch(() => {});
+}
+
+const AUTHORS = [...new Set(BOOKS.flatMap(b => b.a.split(" & ")))].sort((x, y) => x.localeCompare(y));
+$("eyebrow").textContent = "Reader's advisory · " + BOOKS.length + " books · " + AUTHORS.length + " authors";
+$("authorList").innerHTML = AUTHORS.map(a => '<option value="' + esc(a) + '"></option>').join("");
+
+function chipRow(el, items, labelOf, set) {
+  el.innerHTML = "";
+  for (const k of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.id = (el.id + "-" + k);
+    b.textContent = labelOf(k); b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      if (set.has(k)) set.delete(k); else set.add(k);
+      b.setAttribute("aria-pressed", set.has(k) ? "true" : "false");
+    });
+    el.appendChild(b);
+  }
+}
+chipRow($("genreChips"), GENRES, g => g[0].toUpperCase() + g.slice(1), state.genres);
+chipRow($("avoidChips"), Object.keys(TRIG), k => TRIG[k], state.avoid);
+
+function syncDial(key) {
+  const any = $(key + "Any").checked, inp = $(key);
+  inp.disabled = any;
+  $(key + "Out").textContent = any ? (key === "la" ? "No limit" : "Any") : inp.value + " · " + SCALES[key][+inp.value];
+}
+for (const k of ["sc","ro","la"]) {
+  $(k).addEventListener("input", () => syncDial(k));
+  $(k + "Any").addEventListener("change", () => syncDial(k));
+  syncDial(k);
+}
+
+function prefs() {
+  return {
+    sc: $("scAny").checked ? null : +$("sc").value,
+    ro: $("roAny").checked ? null : +$("ro").value,
+    la: $("laAny").checked ? 5 : +$("la").value,
+    age: document.querySelector('input[name="age"]:checked').value,
+    genres: [...state.genres], avoid: [...state.avoid],
+    authors: [...state.authors],
+    authorMode: document.querySelector('input[name="amode"]:checked').value,
+    skipOwn: $("skipOwn").checked,
+    profiles: []
+  };
+}
+
+function pips(n) {
+  let s = "";
+  for (let i = 1; i <= 5; i++) s += '<span class="pip' + (i <= n ? " on" : "") + '"></span>';
+  return '<span class="pips" aria-hidden="true">' + s + "</span>";
+}
+function hueOf(b) { return { fantasy:265, "sci-fi":195, mystery:35, thriller:5, horror:340, romance:330, historical:25, literary:160, contemporary:210, adventure:140, classic:50, dystopian:285, humor:90 }[b.g[0]] || 220; }
+function q(b) { return encodeURIComponent(b.t + " " + b.a); }
+
+function cardHTML(b, n, p) {
+  const notes = b.tr.length ? "<strong>Content notes:</strong> " + b.tr.map(t => esc(TRIG[t])).join(", ") : "<strong>Content notes:</strong> none tagged";
+  return '<article class="card" style="--h:' + hueOf(b) + '"><div class="spine"></div><div class="card-body">' +
+    '<div class="card-top"><span class="rank">' + n + '</span><div><h3>' + esc(b.t) + '</h3><p class="by">' + esc(b.a) + '</p>' +
+      '<p class="series' + (b.s ? " is-series" : "") + '">' + (b.s ? "Book 1 of the " + esc(b.s) + " series" : "Standalone") + "</p></div></div>" +
+    '<div class="genres">' + b.g.map(g => "<span>" + esc(g) + "</span>").join("") + "</div>" +
+    '<p class="premise">' + esc(b.d) + "</p>" +
+    '<p class="fit"><b>Good fit if you like</b> ' + esc(b.f) + "</p>" +
+    '<p class="why" data-why="' + esc(b.t) + '"><b>Why it fits</b><span>' + esc(reasonFor(b, p)) + "</span></p>" +
+    '<div class="meters">' +
+      '<span class="meter">Scary ' + pips(b.sc) + "</span><span class=\"meter\">Romance " + pips(b.ro) + "</span><span class=\"meter\">Language " + pips(b.la) + "</span></div>" +
+    '<p class="notes">' + notes + "</p>" +
+    '<p class="links">Reviews: ' +
+      '<a href="https://www.goodreads.com/search?q=' + q(b) + '" target="_blank" rel="noopener">Goodreads</a>' +
+      '<a href="https://app.thestorygraph.com/browse?search_term=' + q(b) + '" target="_blank" rel="noopener">StoryGraph</a>' +
+      '<a href="https://hardcover.app/search?q=' + q(b) + '" target="_blank" rel="noopener">Hardcover</a></p>' +
+    "</div></article>";
+}
+
+function describe(p) {
+  const bits = [];
+  bits.push(p.sc == null ? "any scare level" : "scariness " + p.sc + " of 5");
+  bits.push(p.ro == null ? "any romance" : "romance " + p.ro + " of 5");
+  bits.push(p.la >= 5 ? "any language" : "language up to " + p.la + " of 5");
+  bits.push({ kid:"a reader aged 8–12", teen:"a reader aged 13–17", adult:"an adult reader" }[p.age]);
+  if (p.genres.length) bits.push("genres: " + p.genres.join(", "));
+  if (p.avoid.length) bits.push("must avoid: " + p.avoid.map(t => TRIG[t]).join(", "));
+  if (p.authors.length) bits.push(p.authorMode === "only" ? "only books by: " + p.authors.join(", ") : "wants books in the style of: " + p.authors.join(", "));
+  return bits.join("; ");
+}
+
+async function askClaude(batch, p, token) {
+  if (!sample) return;
+  if (state.ctrl) state.ctrl.abort();
+  state.ctrl = new AbortController();
+  const status = $("claudeStatus");
+  if (status) status.textContent = "Claude is writing notes…";
+  const prompt =
+    "You write one-line reasons why a book fits a reader. Reader settings: " + describe(p) + ".\n" +
+    "Return ONLY a JSON array of objects {\"i\":number,\"why\":string}, one per book, same order. " +
+    "Each \"why\" is one plain sentence of at most 22 words, specific to that book and the reader's settings, no spoilers.\n" +
+    "Books:\n" + batch.map((b, i) => i + ". " + b.t + " by " + b.a + " (scary " + b.sc + "/5, romance " + b.ro + "/5, language " + b.la + "/5; " + b.g.join(", ") + "; " + b.d + ")").join("\n");
+  try {
+    const r = await sample(prompt, { modelTier: "quick", signal: state.ctrl.signal });
+    if (token !== state.token) return;
+    const txt = r.text || "";
+    const arr = JSON.parse(txt.slice(txt.indexOf("["), txt.lastIndexOf("]") + 1));
+    for (const o of arr) {
+      const b = batch[o.i]; if (!b || typeof o.why !== "string") continue;
+      const el = document.querySelector('.why[data-why="' + CSS.escape(b.t) + '"]');
+      if (el) { el.querySelector("b").textContent = "Claude's take"; el.querySelector("span").textContent = o.why; }
+    }
+  } catch (e) { /* keep the built-in reasons */ }
+  if (status && token === state.token) status.textContent = "";
+}
+
+function renderMore() {
+  const p = state.prefs, box = $("cards");
+  const batch = state.ranked.slice(state.shown, state.shown + 5);
+  box.insertAdjacentHTML("beforeend", batch.map((b, i) => cardHTML(b, state.shown + i + 1, p)).join(""));
+  state.shown += batch.length;
+  $("more").hidden = state.shown >= state.ranked.length;
+  askClaude(batch, p, state.token);
+}
+
+async function profileFromClaude(name) {
+  if (!sample) return null;
+  try {
+    const r = await sample(
+      "For a book recommender, profile the typical books written by the author \"" + name + "\". If you do not recognize this author, return {\"unknown\":true}. " +
+      "Otherwise return ONLY JSON: {\"genres\":[up to 4 from: " + GENRES.join(", ") + "],\"scary\":0-5,\"romance\":0-5} " +
+      "where scary is how frightening their books usually are and romance is how much of the story romance takes up.",
+      { modelTier: "quick" });
+    const t = r.text || "";
+    const o = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    if (o.unknown || !Array.isArray(o.genres)) return null;
+    const gs = o.genres.filter(g => GENRES.includes(g));
+    if (!gs.length) return null;
+    const w = {}; gs.forEach(g => { w[g] = 1; });
+    return { name, sc: Math.max(0, Math.min(5, +o.scary || 0)), ro: Math.max(0, Math.min(5, +o.romance || 0)), w };
+  } catch (e) { return null; }
+}
+
+async function find() {
+  const p = prefs(), token = ++state.token, res = $("results"), notes = [];
+  if (p.authors.length && p.authorMode === "like") {
+    for (const a of p.authors) {
+      let prof = buildProfile(a);
+      if (!prof && sample) {
+        res.innerHTML = '<p class="empty" style="background:var(--paper);border-color:var(--rule)">Reading up on ' + esc(a) + '…</p>';
+        prof = await profileFromClaude(a);
+        if (token !== state.token) return;
+      }
+      if (prof) p.profiles.push(prof); else notes.push(a);
+    }
+  }
+  state.prefs = p;
+  state.seed = (state.seed % 1000003) + 17;
+  state.ranked = rank(p, state.seed);
+  state.shown = 0;
+  if (!state.ranked.length) {
+    let msg = "Loosen the language limit, remove a content filter, or clear a genre.";
+    if (p.authors.length && p.authorMode === "only") {
+      const missing = p.authors.filter(a => !BOOKS.some(b => authorMatch(b.a, a)));
+      msg = missing.length
+        ? "Nothing by " + missing.map(esc).join(", ") + " is in the catalog yet. Try \"Books like theirs\" instead."
+        : "Books by your authors are all removed by the age, language or content settings. Loosen one of them.";
+    }
+    res.innerHTML = '<p class="empty"><strong>No books match.</strong> ' + msg + '</p>';
+    return;
+  }
+  res.innerHTML = '<div class="results-head"><h2>Your five</h2><p>' + state.ranked.length + " of " + BOOKS.length + ' books pass your filters. <span id="claudeStatus"></span></p></div><div id="cards" style="display:flex;flex-direction:column;gap:16px"></div><div><button type="button" class="btn ghost" id="more">Show 5 more</button></div>';
+  $("more").addEventListener("click", renderMore);
+  if (notes.length) res.insertAdjacentHTML("afterbegin", '<p class="notes">No style profile for ' + notes.map(esc).join(", ") + ' (not in the catalog), so ' + (notes.length > 1 ? "they were" : "that author was") + ' left out of the matching.</p>');
+  renderMore();
+  res.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+
+function renderAuthors() {
+  const box = $("authorChips");
+  box.innerHTML = "";
+  for (const a of state.authors) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", "true");
+    b.setAttribute("aria-label", "Remove " + a); b.textContent = a + " ×";
+    b.addEventListener("click", () => { state.authors = state.authors.filter(x => x !== a); renderAuthors(); });
+    box.appendChild(b);
+  }
+  $("authorOpts").hidden = !state.authors.length;
+  syncAuthorMode();
+}
+function syncAuthorMode() {
+  const only = document.querySelector('input[name="amode"]:checked').value === "only";
+  $("skipOwnWrap").hidden = only;
+}
+function addAuthor() {
+  const raw = $("authorIn").value.trim().replace(/\s+/g, " ");
+  if (!raw) return;
+  const canon = AUTHORS.find(a => norm(a) === norm(raw)) || raw;
+  if (!state.authors.some(a => norm(a) === norm(canon))) state.authors.push(canon);
+  $("authorIn").value = "";
+  renderAuthors();
+}
+$("authorAdd").addEventListener("click", addAuthor);
+$("authorIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addAuthor(); } });
+$("authorIn").addEventListener("change", () => { if (AUTHORS.some(a => norm(a) === norm($("authorIn").value))) addAuthor(); });
+document.querySelectorAll('input[name="amode"]').forEach(r => r.addEventListener("change", syncAuthorMode));
+
+$("slip").addEventListener("submit", e => { e.preventDefault(); find(); });
+$("reset").addEventListener("click", () => {
+  $("sc").value = 2; $("ro").value = 1; $("la").value = 2;
+  for (const k of ["sc","ro","la"]) { $(k + "Any").checked = false; syncDial(k); }
+  $("ageAdult").checked = true;
+  state.genres.clear(); state.avoid.clear(); state.authors = [];
+  $("amLike").checked = true; $("skipOwn").checked = false; $("authorIn").value = ""; renderAuthors();
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", "false"));
+  state.token++; $("results").innerHTML = "";
+});
+</script>
+</body>
+</html>
